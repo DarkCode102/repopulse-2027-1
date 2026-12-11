@@ -10,21 +10,20 @@ interface Props {
   scanTrigger?: number;
   llmModalOpen?: boolean;
   onCloseLlmModal?: () => void;
+  onSelectHistory?: (repo: string) => void;
 }
 
 const HISTORY_KEY = "repopulse_2027_1_history_v1";
 
 export default function DamagedFilesAuditor({
-  initialRepo = "vercel/next.js",
-  initialStack = "TypeScript, React",
+  initialRepo = "",
+  initialStack = "",
   initialToken = "",
   scanTrigger = 0,
   llmModalOpen = false,
   onCloseLlmModal,
+  onSelectHistory,
 }: Props) {
-  const [repoInput, setRepoInput] = useState(initialRepo);
-  const [stackInput, setStackInput] = useState(initialStack);
-  const [tokenInput, setTokenInput] = useState(initialToken);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RepoScanResult | null>(null);
@@ -40,10 +39,6 @@ export default function DamagedFilesAuditor({
   const [llmOutput, setLlmOutput] = useState("");
   const [llmLoading, setLlmLoading] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
-
-  useEffect(() => setRepoInput(initialRepo), [initialRepo]);
-  useEffect(() => setStackInput(initialStack), [initialStack]);
-  useEffect(() => setTokenInput(initialToken), [initialToken]);
 
   useEffect(() => {
     try {
@@ -65,7 +60,8 @@ export default function DamagedFilesAuditor({
     });
   };
 
-  const runScan = async (r = repoInput, st = stackInput, tk = tokenInput) => {
+  const runScan = async (r = initialRepo, st = initialStack, tk = initialToken) => {
+    if (!r.trim()) return;
     setLoading(true);
     setError(null);
     try {
@@ -80,12 +76,11 @@ export default function DamagedFilesAuditor({
   };
 
   useEffect(() => {
-    if (scanTrigger > 0) runScan(repoInput, stackInput, tokenInput);
+    if (scanTrigger > 0 && initialRepo.trim()) {
+      runScan(initialRepo, initialStack, initialToken);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanTrigger]);
-
-  useEffect(() => {
-    runScan("vercel/next.js", "TypeScript, React", "");
-  }, []);
 
   const filteredFiles = useMemo(() => {
     if (!result) return [];
@@ -100,7 +95,7 @@ export default function DamagedFilesAuditor({
   }, [result, categoryFilter, fileSearch]);
 
   const currentPrompt = useMemo(() => {
-    if (!result) return "Scan a repository first.";
+    if (!result) return "Pehle upar kisi GitHub repository ka link daal kar Scan par click karein.";
     return buildRepoPrompt(result, promptTemplate);
   }, [result, promptTemplate]);
 
@@ -115,7 +110,7 @@ export default function DamagedFilesAuditor({
   const runLlmAnalysis = async () => {
     if (!result) return;
     if (!apiKey.trim()) {
-      setLlmOutput("Enter an API key or copy the prompt above.");
+      setLlmOutput("Enter your API key or copy the prompt above.");
       return;
     }
     setLlmLoading(true);
@@ -187,58 +182,30 @@ export default function DamagedFilesAuditor({
 
   return (
     <div className="space-y-6 text-slate-100">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-          <input
-            type="text"
-            value={repoInput}
-            onChange={(e) => setRepoInput(e.target.value)}
-            placeholder="owner/repo or URL"
-            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white md:col-span-4"
-          />
-          <input
-            type="text"
-            value={stackInput}
-            onChange={(e) => setStackInput(e.target.value)}
-            placeholder="Stack (e.g. TypeScript)"
-            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white md:col-span-3"
-          />
-          <input
-            type="password"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="GitHub Token (optional)"
-            className="rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white md:col-span-3"
-          />
-          <button
-            type="button"
-            onClick={() => runScan()}
-            disabled={loading}
-            className="rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 md:col-span-2"
-          >
-            {loading ? "Scanning..." : "Analyze Repo"}
-          </button>
+      {history.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/50 px-4 py-3 text-xs text-slate-400">
+          <span>Recent Scans:</span>
+          {history.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => {
+                onSelectHistory?.(item);
+                runScan(item, initialStack, initialToken);
+              }}
+              className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-200 hover:border-sky-400"
+            >
+              {item}
+            </button>
+          ))}
         </div>
+      )}
 
-        {history.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span>Recent:</span>
-            {history.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => {
-                  setRepoInput(item);
-                  runScan(item, stackInput, tokenInput);
-                }}
-                className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-200 hover:border-sky-400"
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {loading && (
+        <div className="rounded-2xl border border-sky-500/30 bg-sky-950/30 p-6 text-center text-sm text-sky-200">
+          Repository scan ho rahi hai, thoda intezar karein...
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 p-4 text-sm text-rose-200">
@@ -246,7 +213,18 @@ export default function DamagedFilesAuditor({
         </div>
       )}
 
-      {result && (
+      {!result && !loading && !error && (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center">
+          <p className="text-base font-semibold text-slate-200">
+            Koi repository abhi scan nahi hui
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Upar wale box mein GitHub repo link (ya owner/repo) enter karein aur Scan par click karein, ya kisi Quick Sample Link ko select karein.
+          </p>
+        </div>
+      )}
+
+      {result && !loading && (
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
@@ -278,14 +256,14 @@ export default function DamagedFilesAuditor({
                 <button
                   type="button"
                   onClick={exportMarkdown}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs"
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs hover:border-sky-400"
                 >
                   Export .MD
                 </button>
                 <button
                   type="button"
                   onClick={exportJson}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs"
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs hover:border-sky-400"
                 >
                   Export .JSON
                 </button>
@@ -384,8 +362,8 @@ export default function DamagedFilesAuditor({
                   type="text"
                   value={fileSearch}
                   onChange={(e) => setFileSearch(e.target.value)}
-                  placeholder="Search path or reason..."
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+                  placeholder="Enter file name or keyword to filter..."
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400"
                 />
               </div>
 
@@ -537,7 +515,7 @@ export default function DamagedFilesAuditor({
                     setProvider(p);
                     setModelName(p === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini");
                   }}
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs"
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
                 >
                   <option value="gemini">Google Gemini</option>
                   <option value="openai">OpenAI Compatible</option>
@@ -546,15 +524,15 @@ export default function DamagedFilesAuditor({
                   type="text"
                   value={modelName}
                   onChange={(e) => setModelName(e.target.value)}
-                  placeholder="Model"
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs"
+                  placeholder="Enter model name..."
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500"
                 />
                 <input
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="API Key (session only)"
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs"
+                  placeholder="Enter your API key..."
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500"
                 />
                 <button
                   type="button"
